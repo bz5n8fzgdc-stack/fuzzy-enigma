@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vermieter-Übersicht</title>
-<meta name="claude:search" content="Eine App für Vermieter, die anstehende und erledigte Reparaturen, Mieteinnahmen, Mieterhöhungen, Heizöl-Befüllungen, Zählerstände für Wasser und Heizung, Investitionen und die Tilgung eines Darlehens an einem Ort festhält. Man trägt Einträge über ein Formular ein und sieht Summen, Prognosen und einen Tilgungsplan Monat für Monat. Ziegelroter Kopf mit kleinem Haus, Reiter für jeden Bereich. Ähnlich einem Haushaltsbuch oder einer Immobilienverwaltung.">
+<meta name="claude:search" content="Eine App für Vermieter, die anstehende und erledigte Reparaturen, Mieteinnahmen, Mieterhöhungen, Fotos zu Reparaturen und Zählern, Heizöl-Befüllungen, Zählerstände für Wasser und Heizung, Investitionen und die Tilgung eines Darlehens an einem Ort festhält. Man trägt Einträge über ein Formular ein und sieht Summen, Prognosen und einen Tilgungsplan Monat für Monat. Ziegelroter Kopf mit kleinem Haus, Reiter für jeden Bereich. Ähnlich einem Haushaltsbuch oder einer Immobilienverwaltung.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -103,6 +103,9 @@ details summary{cursor:pointer;font-weight:600;padding:8px 0;min-height:44px;dis
 .inl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}
 .inl input{width:5.5em}
 textarea.io{width:100%;min-height:90px}
+.th{position:relative;flex:none;width:52px;height:52px;border-radius:8px;overflow:hidden;cursor:zoom-in;background:var(--line)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th em{position:absolute;right:2px;bottom:2px;font:700 11px Archivo,sans-serif;font-style:normal;background:rgba(0,0,0,.7);color:#fff;border-radius:6px;padding:0 5px}
 @media(max-width:600px){th,td{padding:6px 4px;font-size:12.5px}.tile{padding:11px 12px}.tile b{font-size:19px}}
 </style>
 <main id="main"><p class="empty">Daten werden geladen …</p></main>
@@ -120,12 +123,21 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brick);outline-o
 .sheet label.chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px}
 .sheet label.chk input{width:22px;min-height:22px;height:22px;accent-color:var(--brick)}
 .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}.acts .sp{flex:1}
+.fotos{margin:4px 0 14px}.fl{display:block;font-size:14px;color:var(--mute);font-weight:500;margin-bottom:6px}
+#fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-bottom:8px}#fgrid:empty{display:none}
+#fgrid div{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--line)}
+#fgrid img{width:100%;height:100%;object-fit:cover;display:block}
+#fgrid button{position:absolute;top:4px;right:4px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+.sheet label.fadd{display:inline-flex;align-items:center;color:var(--ink);margin:0;font-size:15px;font-weight:600}
+.lb{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:16px}
+.lb.open{display:flex}.lb img{max-width:100%;max-height:78vh;object-fit:contain;border-radius:6px}.lb .acts{justify-content:center}.lb .ghost{color:#fff;border-color:rgba(255,255,255,.4)}
 #err{color:var(--brick);font-weight:600;min-height:1.2em;margin:0 0 6px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
 </style>
 <div class="sheet" id="sheet"><form id="frm" novalidate></form></div>
 <div class="toast" id="toast" role="status"></div>
+<div class="lb" id="lb"><img id="lbi" alt="Foto"><p id="lbt" style="color:#fff;margin:0"></p><div class="acts"><button class="btn ghost" id="lbp">Zurück</button><button class="btn ghost" id="lbn">Weiter</button><button class="btn" id="lbx">Schließen</button></div></div>
 
 <script>
 {
@@ -161,7 +173,12 @@ const DEF={miete:{monat:()=>ym(new Date()),eingang:today},kredit:{start:()=>ym(n
 const EIN={'Wasser kalt':'m³','Wasser warm':'m³','Heizung / Wärme':'kWh','Heizkostenverteiler':'Einh.','Strom':'kWh','Gas':'m³'};
 const zn=v=>(+v||0).toLocaleString('de-DE',{maximumFractionDigits:3});
 
-let items={},mode='load',col=null;
+let items={},mode='load',col=null,fotos={},idb=null;
+const FOTO=new Set(['rep','zae']);
+const okImg=v=>typeof v==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+const fotosRaw=ref=>Object.values(fotos).filter(f=>f.ref===ref);
+const fotosOf=ref=>fotosRaw(ref).filter(f=>okImg(f.data)).sort((a,b)=>a.id<b.id?-1:1);
+function shrink(file,M=1280,q=.7){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const k=Math.min(1,M/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);let d=c.toDataURL('image/jpeg',q);if(d.length>700000&&M>900){shrink(file,900,.6).then(res,rej);return}res(d)};im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
 let tab=location.hash.slice(1);if(!TABS.some(t=>t[0]===tab))tab='uebersicht';
 let jahr=new Date().getFullYear();
 const list=k=>Object.values(items).filter(i=>i&&i.kind===k);
@@ -205,7 +222,8 @@ const faelligChip=r=>{
 const head=(t,p,btn)=>`<div class="hd"><div><h2>${t}</h2>${p?`<p>${p}</p>`:''}</div>${btn||''}</div>`;
 const add=(k,l)=>`<button class="btn" data-add="${k}">+ ${l}</button>`;
 const tile=(l,v,s,key)=>`<div class="tile${key?' key':''}"><span>${l}</span><b class="num">${v}</b>${s?`<small>${s}</small>`:''}</div>`;
-const row=(id,t,meta,amt,extra)=>`<div class="row" tabindex="0" role="button" data-edit="${esc(id)}"><div class="rm"><b>${t}</b>${meta?`<small>${meta}</small>`:''}</div>${amt?`<div class="ra num">${amt}</div>`:''}${extra||''}</div>`;
+const thumb=id=>{const f=fotosOf(id);if(!f.length)return'';return`<span class="th" data-foto="${esc(id)}" role="button" aria-label="Fotos ansehen"><img src="${esc(f[0].data)}" alt="">${f.length>1?`<em>${f.length}</em>`:''}</span>`};
+const row=(id,t,meta,amt,extra)=>`<div class="row" tabindex="0" role="button" data-edit="${esc(id)}">${thumb(id)}<div class="rm"><b>${t}</b>${meta?`<small>${meta}</small>`:''}</div>${amt?`<div class="ra num">${amt}</div>`:''}${extra||''}</div>`;
 const empty=t=>`<p class="empty">${t}</p>`;
 
 /* ---------- Ansichten ---------- */
@@ -325,15 +343,25 @@ function openForm(kind,id,ov){
  const it={...(id?items[id]:{}),...(ov||{})},d=K[kind];let h=`<h3>${id?'Bearbeiten':'Neu'}: ${d.t}</h3>`;
  for(const[n,l,ty,req,opt]of d.f){
   let v=it[n];if(v===undefined&&!id&&DEF[kind]?.[n])v=DEF[kind][n]();v=v??'';
-  const L=`${l}${req?' <i>*</i>':''}`;
+  const L=`<span>${l}${req?' <i>*</i>':''}</span>`;
   if(ty==='check')h+=`<label class="chk"><input type="checkbox" name="${n}" ${v?'checked':''}>${l}</label>`;
   else if(ty==='select')h+=`<label>${L}<select name="${n}">${opt.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select></label>`;
   else if(ty==='area')h+=`<label>${L}<textarea name="${n}" rows="3">${esc(v)}</textarea></label>`;
   else if(ty==='num')h+=`<label>${L}<input type="text" inputmode="decimal" name="${n}" value="${esc(v===''?'':String(v).replace('.',','))}"></label>`;
   else h+=`<label>${L}<input type="${ty}" name="${n}" value="${esc(v)}"></label>`;
  }
+ if(FOTO.has(kind))h+=`<div class="fotos"><span class="fl">Fotos</span><div id="fgrid"></div><label class="btn ghost sm fadd">+ Foto aufnehmen / auswählen<input type="file" accept="image/*" multiple id="fin" hidden></label> <small id="fst"></small></div>`;
  h+=`<p id="err"></p><div class="acts">${id?'<button type="button" class="btn ghost" id="del">Löschen</button>':''}<span class="sp"></span><button type="button" class="btn ghost" id="cancel">Abbrechen</button><button class="btn" type="submit">Speichern</button></div>`;
  frm.innerHTML=h;sheet.classList.add('open');
+ const pend=[],drop=new Set();
+ if(FOTO.has(kind)){
+  const grid=()=>{const ex=id?fotosOf(id).filter(f=>!drop.has(f.id)):[];$('#fgrid').innerHTML=ex.concat(pend).map(f=>`<div><img src="${esc(f.data)}" alt=""><button type="button" data-rm="${esc(f.id)}" aria-label="Foto entfernen">×</button></div>`).join('')};
+  grid();
+  $('#fgrid').onclick=e=>{const b=e.target.closest('[data-rm]');if(!b)return;const i=pend.findIndex(f=>f.id===b.dataset.rm);if(i>=0)pend.splice(i,1);else drop.add(b.dataset.rm);grid()};
+  $('#fin').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;$('#fst').textContent='Foto wird verarbeitet …';
+   for(const f of fs){try{const d=await shrink(f);pend.push({id:nid('foto'),data:d})}catch(_){toast('Dieses Bild konnte nicht gelesen werden')}}
+   $('#fst').textContent='';grid()};
+ }
  const first=frm.querySelector('input:not([type=checkbox]),textarea');if(first&&!id)setTimeout(()=>first.focus(),50);
  $('#cancel').onclick=close;
  const del=$('#del');if(del)del.onclick=()=>{if(del.dataset.s){remove(id);close()}else{del.dataset.s=1;del.textContent='Wirklich löschen?';del.style.cssText='background:var(--brick);color:#fff;border-color:var(--brick)'}};
@@ -345,7 +373,7 @@ function openForm(kind,id,ov){
    if(req&&(v===''||v===false)){$('#err').textContent=`Bitte „${l.split(' (')[0]}“ ausfüllen.`;el.focus();return}
    o[n]=v}
   if(kind==='rep'){if(o.done&&!o.erledigt)o.erledigt=today();if(!o.done)o.erledigt=''}
-  save(o);close();toast('Gespeichert');
+  save(o);for(const f of pend)saveFoto({...f,ref:o.id});for(const d of drop)delFoto(d);close();toast('Gespeichert');
  };
 }
 function close(){sheet.classList.remove('open');frm.innerHTML=''}
@@ -354,14 +382,16 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('op
  if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.row')){e.preventDefault();e.target.click()}});
 
 document.addEventListener('click',async e=>{
- const t=e.target.closest('[data-done],[data-add],[data-addz],[data-edit],[data-act]');if(!t||sheet.contains(t))return;
+ const t=e.target.closest('[data-foto],[data-done],[data-add],[data-addz],[data-edit],[data-act]');if(!t||sheet.contains(t))return;
+ if(t.dataset.foto){openLb(t.dataset.foto);return}
  if(t.dataset.done){e.stopPropagation();openForm('rep',t.dataset.done,{done:true,erledigt:today()});return}
  if(t.dataset.add){openForm(t.dataset.add);return}
  if(t.dataset.addz){const n=t.dataset.addz;const l=list('zae').filter(x=>(x.zaehler||'').trim()===n).sort((a,b)=>(a.datum||'')<(b.datum||'')?1:-1)[0]||{};openForm('zae',null,{zaehler:n,art:l.art||'Wasser kalt',nr:l.nr||'',datum:today()});return}
  if(t.dataset.edit){const it=items[t.dataset.edit];if(it)openForm(it.kind,it.id);return}
  const a=t.dataset.act;
- if(a==='copy'){const data=JSON.stringify(Object.values(items));try{await navigator.clipboard.writeText(data);toast('Alle Daten kopiert')}catch(_){const ta=$('#imp');ta.value=data;ta.select();toast('Text unten markiert – bitte manuell kopieren')}}
+ if(a==='copy'){const data=JSON.stringify(Object.values(items).concat(Object.values(fotos)));try{await navigator.clipboard.writeText(data);toast('Alle Daten kopiert')}catch(_){const ta=$('#imp');ta.value=data;ta.select();toast('Text unten markiert – bitte manuell kopieren')}}
  if(a==='import'){let arr;try{arr=JSON.parse($('#imp').value);if(!Array.isArray(arr))arr=Object.values(arr)}catch(_){toast('Der Text ist keine gültige Sicherung');return}
+  const fo=arr.filter(x=>x&&x.kind==='foto'&&okImg(x.data)&&x.ref);for(const x of fo)await saveFoto(x);
   const ok=arr.filter(x=>x&&typeof x==='object'&&K[x.kind]||x?.kind==='set');for(const x of ok){await save({...x,id:x.kind==='set'?'settings':String(x.id||nid(x.kind))})}toast(ok.length+' Einträge übernommen')}
  if(a==='copym'){const ms=list('miete').filter(m=>m.monat);if(!ms.length)return;const last=ms.map(m=>m.monat).sort().pop();const nx=nextM(last);const src=ms.filter(m=>m.monat===last);
   for(const m of src)await save({...m,id:nid('miete'),monat:nx,eingang:''});jahr=+nx.slice(0,4);render();toast(`${src.length} Einträge für ${fm(nx)} angelegt`)}
@@ -373,11 +403,27 @@ document.addEventListener('change',e=>{
 
 /* ---------- Speicher ---------- */
 const LS='vermieter-uebersicht-v1';
-function loadLocal(){mode='local';try{items=JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(_){items={}}render()}
+function idbOpen(){return new Promise(r=>{try{const q=indexedDB.open('vermieter-fotos',1);q.onupgradeneeded=()=>q.result.createObjectStore('f',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(_){r(null)}})}
+const tx=(m,fn)=>new Promise((r,j)=>{const t=idb.transaction('f',m);const q=fn(t.objectStore('f'));t.oncomplete=()=>r(q&&q.result);t.onerror=()=>j(t.error);t.onabort=()=>j(t.error)});
+async function loadLocal(){mode='local';try{items=JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(_){items={}}
+ render();idb=await idbOpen();if(idb){try{const all=await tx('readonly',s=>s.getAll());fotos={};(all||[]).forEach(f=>fotos[f.id]=f)}catch(_){}}render()}
+async function saveFoto(f){f={kind:'foto',id:String(f.id),ref:String(f.ref),data:f.data};
+ if(mode==='db'){try{await col.doc(f.id).set(f)}catch(_){toast('Foto konnte nicht gespeichert werden')}return}
+ if(!idb){toast('Fotos können in diesem Browser nicht gespeichert werden');return}
+ try{await tx('readwrite',s=>s.put(f));fotos[f.id]=f}catch(_){toast('Speicher voll – Foto nicht gespeichert')}render()}
+async function delFoto(id){if(mode==='db'){try{await col.doc(id).delete()}catch(_){}return}
+ try{if(idb)await tx('readwrite',s=>s.delete(id))}catch(_){}delete fotos[id];render()}
 function keep(){try{localStorage.setItem(LS,JSON.stringify(items))}catch(_){toast('Speichern im Browser nicht möglich')}}
 async function save(o){if(mode==='db'){try{await col.doc(o.id).set(o)}catch(_){toast('Konnte nicht speichern – bitte nochmal versuchen')}}else{items[o.id]=o;keep();render()}}
-async function remove(id){if(mode==='db'){try{await col.doc(id).delete();toast('Gelöscht')}catch(_){toast('Konnte nicht löschen')}}else{delete items[id];keep();render();toast('Gelöscht')}}
+async function remove(id){for(const f of fotosRaw(id))delFoto(f.id);if(mode==='db'){try{await col.doc(id).delete();toast('Gelöscht')}catch(_){toast('Konnte nicht löschen')}}else{delete items[id];keep();render();toast('Gelöscht')}}
 
+let lbL=[],lbI=0;const lb=$('#lb');
+function lbShow(){const f=lbL[lbI];if(!f)return;$('#lbi').src=f.data;$('#lbt').textContent=lbL.length>1?(lbI+1)+' / '+lbL.length:'';$('#lbp').hidden=$('#lbn').hidden=lbL.length<2}
+function openLb(ref){lbL=fotosOf(ref);lbI=0;if(!lbL.length)return;lb.classList.add('open');lbShow()}
+const lbGo=d=>{lbI=(lbI+d+lbL.length)%lbL.length;lbShow()};
+$('#lbx').onclick=()=>lb.classList.remove('open');$('#lbp').onclick=()=>lbGo(-1);$('#lbn').onclick=()=>lbGo(1);
+lb.addEventListener('click',e=>{if(e.target===lb)lb.classList.remove('open')});
+addEventListener('keydown',e=>{if(!lb.classList.contains('open'))return;if(e.key==='Escape')lb.classList.remove('open');if(e.key==='ArrowLeft')lbGo(-1);if(e.key==='ArrowRight')lbGo(1)});
 render();
 (async()=>{
  try{
@@ -386,7 +432,7 @@ render();
   const db=await window.claude.use('db');const u=db?await window.claude.use('user'):null;const uid=u?await u.id():null;
   if(!uid){clearTimeout(slow);loadLocal();return}
   col=db.collection('data/users/'+uid);
-  col.onSnapshot(s=>{clearTimeout(slow);const n={};s.docs.forEach(d=>{const v=d.data();const id=v.id||d.id;n[id]={...v,id}});items=n;mode='db';render()},
+  col.onSnapshot(s=>{clearTimeout(slow);const n={};const fo={};s.docs.forEach(d=>{const v=d.data();const id=v.id||d.id;if(v.kind==='foto')fo[id]={...v,id};else n[id]={...v,id}});items=n;fotos=fo;mode='db';render()},
    ()=>{clearTimeout(slow);loadLocal();toast('Online-Speicher nicht erreichbar – speichere im Browser')});
  }catch(_){loadLocal()}
 })();
